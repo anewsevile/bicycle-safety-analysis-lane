@@ -1,0 +1,893 @@
+/**
+ * Bicycle Safety Analysis - Core Logic
+ */
+
+// --- 1. State Management ---
+const AppState = {
+    currentData: [],
+    safetyScore: 0,
+    protectedLaneKm: 0,
+    charts: {
+        trend: null,
+        correlation: null,
+        distribution: null,
+        simLives: null,
+        simAccidents: null,
+        simRoi: null
+    },
+    map: null,
+    markersLayer: null,
+    heatLayer: null,
+    communityLayer: null, // New layer for reports
+    heatMode: false,
+    communityReports: [
+        { id: 1, loc: 'Main & 4th St', type: 'Hazard', desc: 'Large pothole in bike lane', date: '2h ago', upvotes: 12, status: 'Pending', lat: 19.07, lng: 72.88 },
+        { id: 2, loc: 'West Bridge', type: 'Gap', desc: 'Missing physical separation on high-speed segment', date: '5h ago', upvotes: 25, status: 'Under Review', lat: 19.09, lng: 72.85 }
+    ],
+    liveAlerts: [
+        "High traffic detected near Downtown District - Use caution.",
+        "New infrastructure project approved for Old Town zone.",
+        "Community report: Missing lane markings on North Suburbs connector."
+    ]
+};
+
+// --- 2. Mock Data Generator (Demo Mode) ---
+const generateDemoData = () => {
+    const data = [];
+
+    // Generic Sample Zones with Lat/Lng (Centered loosely around a fictional city center)
+    // Base coords: 19.0760, 72.8777 (Mumbai-ish as a nod to previous convo, but generic enough)
+    const baseLat = 19.0760;
+    const baseLng = 72.8777;
+
+    const zones = [
+        { name: 'Downtown District', infra: 'high', baseRisk: 40, latOffset: 0.01, lngOffset: 0.01 },
+        { name: 'North Suburbs', infra: 'med', baseRisk: 50, latOffset: 0.05, lngOffset: 0.02 },
+        { name: 'Industrial Zone', infra: 'low', baseRisk: 85, latOffset: -0.02, lngOffset: 0.05 },
+        { name: 'Highway Connector', infra: 'none', baseRisk: 110, latOffset: 0.03, lngOffset: -0.04 },
+        { name: 'Old Town', infra: 'none', baseRisk: 100, latOffset: -0.01, lngOffset: -0.01 }
+    ];
+
+    zones.forEach((zoneObj) => {
+        // Simulating 5 years
+        for (let year = 2020; year <= 2024; year++) {
+            let protectedLanes = 0;
+
+            // Simulation Logic
+            if (zoneObj.infra === 'high') protectedLanes = 10 + (year - 2020) * 1.5;
+            if (zoneObj.infra === 'med') protectedLanes = 5 + (year - 2022 > 0 ? 3 : 0);
+            if (zoneObj.infra === 'low') protectedLanes = (year >= 2023 ? 2 : 0);
+
+            // Accident calculation
+            const safetyEffect = protectedLanes * 3;
+            const accidents = Math.max(5, Math.floor(zoneObj.baseRisk - safetyEffect + (Math.random() * 10)));
+            const severity = accidents > 40 ? 'Critical' : (accidents > 20 ? 'Major' : 'Minor');
+            const laneType = protectedLanes > 8 ? 'Protected' : (protectedLanes > 2 ? 'Shared' : 'None');
+
+            data.push({
+                zone: zoneObj.name,
+                year,
+                protectedLanes,
+                accidents,
+                severity,
+                laneType,
+                lat: baseLat + zoneObj.latOffset + (Math.random() * 0.005),
+                lng: baseLng + zoneObj.lngOffset + (Math.random() * 0.005),
+                totalTraffic: 10000 + Math.random() * 5000
+            });
+        }
+    });
+    return data;
+};
+
+// --- 3. Data Manager ---
+const DataManager = {
+    processData: (data) => {
+        // Calculate Totals
+        const totalAccidents = data.reduce((sum, item) => sum + item.accidents, 0);
+        const avgProtectedLanes = data.reduce((sum, item) => sum + item.protectedLanes, 0) / data.length;
+
+        // Simple Safety Score Calculation
+        const rate = totalAccidents / (avgProtectedLanes || 1);
+        const score = Math.min(100, Math.max(0, 100 - (rate * 2)));
+
+        AppState.currentData = data;
+        AppState.safetyScore = Math.floor(score);
+        AppState.protectedLaneKm = Math.floor(avgProtectedLanes * data.length); // Proxy for total network
+
+        UIManager.updateKPIs(totalAccidents, AppState.protectedLaneKm, AppState.safetyScore);
+        UIManager.renderDataTable(data);
+        ChartManager.updateCharts(data);
+
+        // --- Trigger Analytics & Map & Gaps ---
+        Analyzer.generateInsights(data);
+        MapManager.render(data);
+        GapFinder.analyze(data);
+    },
+
+    parseCSV: (csvText) => {
+        const lines = csvText.trim().split('\n');
+        const data = [];
+
+        // Check header for lat/lng indices if they exist
+        const header = lines[0].toLowerCase().split(',');
+        const latIdx = header.findIndex(h => h.includes('lat'));
+        const lngIdx = header.findIndex(h => h.includes('lng') || h.includes('lon'));
+
+        for (let i = 1; i < lines.length; i++) {
+            const currentLine = lines[i].split(',');
+            if (currentLine.length < 4) continue;
+
+            const obj = {};
+            obj.zone = currentLine[0].trim();
+            obj.year = parseInt(currentLine[1]) || new Date().getFullYear();
+            obj.protectedLanes = parseFloat(currentLine[2]) || 0;
+            obj.accidents = parseInt(currentLine[3]) || 0;
+
+            // Try to parse coords if columns exist
+            if (latIdx !== -1 && lngIdx !== -1) {
+                obj.lat = parseFloat(currentLine[latIdx]);
+                obj.lng = parseFloat(currentLine[lngIdx]);
+            }
+
+            if (obj.zone) {
+                data.push(obj);
+            }
+        }
+        return data;
+    }
+};
+
+// --- 4. Chart Manager ---
+const ChartManager = {
+    init: () => {
+        // Chart Global Default - Adjusted for Glass/Dark theme
+        Chart.defaults.color = '#94a3b8';
+        Chart.defaults.font.family = 'Inter';
+        Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.1)';
+
+        // 1. Correlation Chart (Scatter)
+        const ctxCorr = document.getElementById('correlationChart').getContext('2d');
+        AppState.charts.correlation = new Chart(ctxCorr, {
+            type: 'scatter',
+            data: { datasets: [] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                        titleColor: '#f8fafc',
+                        bodyColor: '#94a3b8',
+                        callbacks: {
+                            label: (ctx) => `Lanes: ${ctx.raw.x}km, Accidents: ${ctx.raw.y}`
+                        }
+                    }
+                },
+                animation: {
+                    duration: 1500,
+                    easing: 'easeInOutQuart'
+                },
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Protected Lanes (km)', color: '#64748b' },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    },
+                    y: {
+                        title: { display: true, text: 'Annual Accidents', color: '#64748b' },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    }
+                }
+            }
+        });
+
+        // 2. Trend Chart (Line)
+        const ctxTrend = document.getElementById('trendChart').getContext('2d');
+        AppState.charts.trend = new Chart(ctxTrend, {
+            type: 'line',
+            data: { labels: [], datasets: [] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { intersect: false, mode: 'index' },
+                animation: {
+                    duration: 2000,
+                    easing: 'easeInOutQuart'
+                },
+                scales: {
+                    y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' } },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+
+        // 3. Distribution Chart (Doughnut)
+        const ctxDist = document.getElementById('distributionChart').getContext('2d');
+        AppState.charts.distribution = new Chart(ctxDist, {
+            type: 'doughnut',
+            data: { labels: [], datasets: [] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '70%',
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: '#94a3b8', padding: 20 } }
+                },
+                animation: {
+                    duration: 2000,
+                    easing: 'easeInOutQuart'
+                },
+                elements: {
+                    arc: { borderWidth: 0 }
+                }
+            }
+        });
+
+        // 4. Projection Chart (Bar)
+        const ctxProj = document.getElementById('projectionChart').getContext('2d');
+        AppState.charts.projection = new Chart(ctxProj, {
+            type: 'bar',
+            data: {
+                labels: ['Current State', 'Projected State'],
+                datasets: [{
+                    label: 'Accidents',
+                    data: [0, 0],
+                    backgroundColor: ['#f87171', '#4ade80'],
+                    borderRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, grid: { color: 'rgba(255, 255, 255, 0.05)' } },
+                    x: { grid: { display: false } }
+                },
+                plugins: {
+                    legend: { display: false }
+                }
+            }
+        });
+    },
+
+    updateCharts: (data) => {
+        // Update Correlation
+        const scatterData = data.map(d => ({ x: d.protectedLanes, y: d.accidents }));
+        AppState.charts.correlation.data.datasets = [{
+            label: 'Data Points',
+            data: scatterData,
+            backgroundColor: '#38bdf8',
+            hoverBackgroundColor: '#818cf8',
+            pointRadius: 6,
+            pointHoverRadius: 8
+        }];
+        AppState.charts.correlation.update();
+
+        // Update Trend (Compare Protection vs No Protection)
+        const years = [...new Set(data.map(d => d.year))].sort();
+
+        const accidentsHighProt = years.map(year => {
+            return data.filter(d => d.year === year && d.protectedLanes >= 10).reduce((sum, d) => sum + d.accidents, 0);
+        });
+        const accidentsLowProt = years.map(year => {
+            return data.filter(d => d.year === year && d.protectedLanes < 10).reduce((sum, d) => sum + d.accidents, 0);
+        });
+
+        AppState.charts.trend.data.labels = years;
+        AppState.charts.trend.data.datasets = [
+            {
+                label: 'High Protection Zones',
+                data: accidentsHighProt,
+                borderColor: '#4ade80',
+                backgroundColor: 'rgba(74, 222, 128, 0.1)',
+                tension: 0.4,
+                fill: true
+            },
+            {
+                label: 'Low Protection Zones',
+                data: accidentsLowProt,
+                borderColor: '#f87171',
+                backgroundColor: 'rgba(248, 113, 113, 0.1)',
+                tension: 0.4,
+                fill: true
+            }
+        ];
+        AppState.charts.trend.update();
+
+        // Update Distribution
+        const lowProtAccidents = data.filter(d => d.protectedLanes < 15).reduce((sum, d) => sum + d.accidents, 0);
+        const highProtAccidents = data.filter(d => d.protectedLanes >= 15).reduce((sum, d) => sum + d.accidents, 0);
+
+        AppState.charts.distribution.data.labels = ['Low Protection Zones', 'High Protection Zones'];
+        AppState.charts.distribution.data.datasets = [{
+            data: [lowProtAccidents, highProtAccidents],
+            backgroundColor: ['#f87171', '#38bdf8'],
+            borderWidth: 0
+        }];
+        AppState.charts.distribution.update();
+
+        // Initialize Simulator 2.0
+        Simulator.init(data);
+    }
+};
+
+// --- NEW 8. Map Manager ---
+const MapManager = {
+    init: () => {
+        if (AppState.map) return;
+
+        AppState.map = L.map('map-container', {
+            preferCanvas: true,
+            zoomControl: false,
+            zoomAnimation: true,
+            fadeAnimation: true,
+            markerZoomAnimation: true
+        }).setView([19.0760, 72.8777], 12);
+
+        L.control.zoom({ position: 'bottomright' }).addTo(AppState.map);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; CARTO',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(AppState.map);
+    },
+
+    toggleHeatmap: () => {
+        AppState.heatMode = !AppState.heatMode;
+        const btn = document.getElementById('toggle-heatmap');
+        if (btn) btn.textContent = AppState.heatMode ? 'Show Markers' : 'Show Heatmap';
+        MapManager.render(AppState.currentData);
+    },
+
+    render: (data) => {
+        if (!AppState.map) MapManager.init();
+
+        const hasCoords = data.some(d => d.lat && d.lng);
+        if (!hasCoords) return;
+
+        if (AppState.markersLayer) AppState.map.removeLayer(AppState.markersLayer);
+        if (AppState.heatLayer) AppState.map.removeLayer(AppState.heatLayer);
+
+        if (AppState.heatMode) {
+            const heatData = data.filter(d => d.lat && d.lng).map(d => [d.lat, d.lng, d.accidents / 20]);
+            AppState.heatLayer = L.heatLayer(heatData, {
+                radius: 25,
+                blur: 15,
+                maxZoom: 17,
+                gradient: { 0.4: 'blue', 0.65: 'lime', 1: 'red' }
+            }).addTo(AppState.map);
+        } else {
+            const markers = [];
+            data.filter(d => d.lat && d.lng).forEach(d => {
+                const color = d.accidents > 30 ? '#f87171' : (d.accidents > 15 ? '#fbbf24' : '#4ade80');
+                const radius = 6 + (d.accidents / 6);
+                const marker = L.circleMarker([d.lat, d.lng], {
+                    color: color,
+                    fillColor: color,
+                    fillOpacity: 0.5,
+                    weight: 2,
+                    radius: radius,
+                    className: d.accidents > 30 ? 'pulse-marker' : ''
+                });
+                marker.bindPopup(`
+                    <div class="map-popup">
+                        <h3>${d.zone}</h3>
+                        <div class="popup-stat"><span>Accidents:</span> <strong>${d.accidents}</strong></div>
+                        <div class="popup-stat"><span>Protected Lanes:</span> <strong>${d.protectedLanes.toFixed(1)} km</strong></div>
+                    </div>
+                `);
+                markers.push(marker);
+            });
+            AppState.markersLayer = L.featureGroup(markers).addTo(AppState.map);
+        }
+
+        // Add Community Layer
+        MapManager.renderCommunityReports();
+
+        if (data.length > 0) {
+            const validPoints = data.filter(d => d.lat && d.lng).map(d => [d.lat, d.lng]);
+            if (validPoints.length) AppState.map.fitBounds(validPoints, { animate: true, duration: 1.5 });
+        }
+        setTimeout(() => AppState.map.invalidateSize(), 300);
+    },
+
+    renderCommunityReports: () => {
+        if (!AppState.map) return;
+        if (AppState.communityLayer) AppState.map.removeLayer(AppState.communityLayer);
+
+        const markers = AppState.communityReports.map(r => {
+            const icon = L.divIcon({
+                className: 'community-marker',
+                html: `<div class="marker-blob" style="background: ${r.type === 'Hazard' ? '#f87171' : '#38bdf8'}">!</div>`,
+                iconSize: [24, 24]
+            });
+
+            const m = L.marker([r.lat, r.lng], { icon });
+            m.bindPopup(`
+                <div class="map-popup">
+                    <span class="fb-tag">${r.type}</span>
+                    <h3>${r.loc}</h3>
+                    <p>${r.desc}</p>
+                    <div class="popup-stat">Status: <strong>${r.status}</strong></div>
+                    <div class="popup-stat">Upvotes: <strong>${r.upvotes}</strong></div>
+                </div>
+            `);
+            return m;
+        });
+
+        AppState.communityLayer = L.featureGroup(markers).addTo(AppState.map);
+    }
+};
+
+// --- 5. UI Manager ---
+const UIManager = {
+    init: () => {
+        // Navigation
+        const tabs = document.querySelectorAll('.nav-links li');
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                // Remove active class
+                tabs.forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+
+                // Add active class
+                tab.classList.add('active');
+                const targetId = tab.dataset.tab;
+                document.getElementById(targetId).classList.add('active');
+
+                // Special Map Handling: Resize when tab becomes visible
+                if (targetId === 'map-view' && AppState.map) {
+                    setTimeout(() => {
+                        AppState.map.invalidateSize();
+                        if (AppState.currentData.length > 0) MapManager.render(AppState.currentData);
+                    }, 100);
+                }
+
+                // Fade in children
+                document.getElementById(targetId).classList.add('stagger-in');
+            });
+        });
+
+        // Type Selector Logic
+        const typeCards = document.querySelectorAll('.type-card');
+        typeCards.forEach(card => {
+            card.addEventListener('click', () => {
+                typeCards.forEach(c => c.classList.remove('active'));
+                card.classList.add('active');
+                document.getElementById('report-type').value = card.dataset.type;
+            });
+        });
+
+        // Simulator Inputs
+        document.getElementById('sim-lanes')?.addEventListener('input', (e) => {
+            document.getElementById('sim-lanes-val').textContent = parseFloat(e.target.value).toFixed(1);
+            Simulator.run();
+        });
+        document.getElementById('sim-budget')?.addEventListener('input', (e) => {
+            document.getElementById('sim-budget-val').textContent = parseFloat(e.target.value).toFixed(1);
+            Simulator.run();
+        });
+
+        // Buttons
+        document.getElementById('load-demo-btn').addEventListener('click', () => {
+            const data = generateDemoData();
+            DataManager.processData(data);
+        });
+
+        document.getElementById('toggle-heatmap')?.addEventListener('click', MapManager.toggleHeatmap);
+
+        // Search Logic
+        document.getElementById('data-search')?.addEventListener('input', (e) => {
+            const query = e.target.value.toLowerCase();
+            const filtered = AppState.currentData.filter(d => d.zone.toLowerCase().includes(query));
+            UIManager.renderDataTable(filtered);
+        });
+
+        // AI Controls
+        document.getElementById('ai-traffic')?.addEventListener('input', (e) => {
+            document.getElementById('ai-traffic-val').textContent = `${parseInt(e.target.value).toLocaleString()} / day`;
+        });
+        document.getElementById('ai-width')?.addEventListener('input', (e) => {
+            document.getElementById('ai-width-val').textContent = `${e.target.value} m`;
+        });
+        document.getElementById('run-prediction')?.addEventListener('click', AIPredictor.forecast);
+
+        document.getElementById('feedback-form')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            CommunityManager.handleSubmission();
+        });
+
+        document.querySelector('.header-actions .secondary')?.addEventListener('click', (e) => {
+            if (e.target.textContent.includes('Trending')) {
+                CommunityManager.sortByTrending();
+                e.target.textContent = 'Newest First';
+            } else {
+                CommunityManager.sortByNewest();
+                e.target.textContent = 'Trending First';
+            }
+        });
+
+        // CSV Upload Logic
+        const csvInput = document.getElementById('csv-upload');
+        csvInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const text = event.target.result;
+                const parsedData = DataManager.parseCSV(text);
+                if (parsedData.length > 0) {
+                    DataManager.processData(parsedData);
+                    alert(`Successfully loaded ${parsedData.length} records from ${file.name}`);
+                    // Optionally switch to Data view
+                    document.querySelector('[data-tab="data-view"]').click();
+                } else {
+                    alert('Error: Could not parse CSV. Please check the format.');
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        // Template Download
+        const templateBtn = document.getElementById('dl-template-btn');
+        if (templateBtn) {
+            templateBtn.addEventListener('click', () => {
+                // Updated template with lat/long
+                const csvContent = "zone,year,protectedLanes,accidents,lat,lng\nBandra,2023,5.2,45,19.0596,72.8295\nWorli,2023,11.0,12,19.0178,72.8172";
+                const dataStr = "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent);
+                const a = document.createElement('a');
+                a.setAttribute("href", dataStr);
+                a.setAttribute("download", "data_template_with_map.csv");
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            });
+        }
+
+
+        // Home Page Actions
+        const exploreBtn = document.getElementById('explore-btn');
+        if (exploreBtn) {
+            exploreBtn.addEventListener('click', () => {
+                document.querySelector('[data-tab="dashboard"]').click();
+            });
+        }
+
+        const learnBtn = document.getElementById('learn-btn');
+        if (learnBtn) {
+            learnBtn.addEventListener('click', () => {
+                document.querySelector('.features-grid').scrollIntoView({ behavior: 'smooth' });
+            });
+        }
+
+        // Export Button
+        document.getElementById('export-btn').addEventListener('click', () => {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(AppState.currentData, null, 2));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "bicycle_safety_analysis.json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        });
+    },
+
+    updateKPIs: (accidents, lanes, score) => {
+        document.querySelector('#kpi-total-accidents .value').textContent = accidents;
+        document.querySelector('#kpi-protected-lanes .value').textContent = `${lanes} km`;
+        document.querySelector('#kpi-safety-score .value').textContent = score;
+    },
+
+    renderDataTable: (data) => {
+        const tbody = document.querySelector('#raw-data-table tbody');
+        tbody.innerHTML = ''; // Clear existing
+
+        if (data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 2rem; color: var(--text-secondary);">No data loaded yet.</td></tr>';
+            return;
+        }
+
+        data.forEach(row => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${row.zone}</td>
+                <td style="text-align:center">${row.laneType}</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:${row.severity === 'Critical' ? 'var(--danger)' : 'var(--accent-primary)'}">${row.severity}</span></td>
+                <td style="text-align:center">${row.accidents}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+};
+
+// --- NEW 7. Analyzer Logic (Insights) ---
+const Analyzer = {
+    generateInsights: (data) => {
+        if (!data || data.length === 0) return;
+
+        // Group data by Zone to find the worst performer overall
+        const zoneStats = {};
+
+        data.forEach(item => {
+            if (!zoneStats[item.zone]) zoneStats[item.zone] = { accidents: 0, lanes: 0, count: 0 };
+            zoneStats[item.zone].accidents += item.accidents;
+            zoneStats[item.zone].lanes += item.protectedLanes;
+            zoneStats[item.zone].count += 1;
+        });
+
+        let worstZone = { name: '', accidents: -1 };
+        let bestZone = { name: '', accidents: Infinity };
+
+        Object.keys(zoneStats).forEach(zone => {
+            const stats = zoneStats[zone];
+            // Identify Worst (Max Accidents)
+            if (stats.accidents > worstZone.accidents) {
+                worstZone = { name: zone, accidents: stats.accidents, lanes: stats.lanes / stats.count };
+            }
+            // Identify Best (Min Accidents)
+            if (stats.accidents < bestZone.accidents) {
+                bestZone = { name: zone, accidents: stats.accidents, lanes: stats.lanes / stats.count };
+            }
+        });
+
+        // Generate Text
+        const badText = `<strong>${worstZone.name}</strong> has recorded the highest number of accidents (${worstZone.accidents}). 
+        Data suggests a strong correlation with its low protected lane coverage of avg ${worstZone.lanes.toFixed(1)}km. Immediate intervention required.`;
+
+        const goodText = `<strong>${bestZone.name}</strong> is performing exceptionally well with only ${bestZone.accidents} accidents. 
+        This success is attributed to its robust infrastructure. It serves as a model for other districts.`;
+
+        // Update DOM
+        document.getElementById('insight-bad').innerHTML = badText;
+        document.getElementById('insight-good').innerHTML = goodText;
+    }
+};
+
+// --- NEW 9. Simulator 2.0 (Impact & Projections) ---
+const Simulator = {
+    baseAccidents: 0,
+    baseLanes: 0,
+
+    init: (data) => {
+        Simulator.baseAccidents = data.reduce((s, d) => s + d.accidents, 0);
+        Simulator.baseLanes = data.reduce((s, d) => s + d.protectedLanes, 0);
+
+        // Init Compact Charts with vibrant styling
+        const chartConfig = (label, color) => ({
+            type: 'line',
+            data: {
+                labels: [1, 2, 3, 4, 5],
+                datasets: [{
+                    data: [0, 0, 0, 0, 0],
+                    borderColor: '#ffffff',
+                    borderWidth: 1.5,
+                    pointRadius: 0,
+                    tension: 0.4,
+                    fill: true,
+                    backgroundColor: color
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { x: { display: false }, y: { display: false } },
+                animation: { duration: 1000, easing: 'easeInOutExpo' }
+            }
+        });
+
+        if (AppState.charts.simLives) AppState.charts.simLives.destroy();
+        if (AppState.charts.simAccidents) AppState.charts.simAccidents.destroy();
+        if (AppState.charts.simRoi) AppState.charts.simRoi.destroy();
+
+        const ctx1 = document.getElementById('chart-lives-saved')?.getContext('2d');
+        const ctx2 = document.getElementById('chart-accidents-red')?.getContext('2d');
+        const ctx3 = document.getElementById('chart-roi')?.getContext('2d');
+
+        if (ctx1) AppState.charts.simLives = new Chart(ctx1, chartConfig('Lives', 'rgba(56, 189, 248, 0.1)'));
+        if (ctx2) AppState.charts.simAccidents = new Chart(ctx2, chartConfig('Reduction', 'rgba(74, 222, 128, 0.1)'));
+        if (ctx3) AppState.charts.simRoi = new Chart(ctx3, chartConfig('ROI', 'rgba(167, 139, 250, 0.1)'));
+
+        Simulator.run();
+    },
+
+    run: () => {
+        const lanes = parseFloat(document.getElementById('sim-lanes').value);
+        const budget = parseFloat(document.getElementById('sim-budget').value);
+
+        // Advanced Simulation Math
+        const reductionPct = Math.min(65, (lanes * 1.5) + (budget * 2));
+        const saved = (Simulator.baseAccidents * (reductionPct / 100)) / 10;
+        const roi = (saved * 0.5) / (budget + 0.1);
+
+        // Update Values
+        document.getElementById('lives-saved').textContent = Math.round(saved);
+        document.getElementById('reduction-pct').textContent = `${Math.round(reductionPct)}%`;
+        document.getElementById('sim-roi').textContent = `${roi.toFixed(1)}x`;
+
+        // Update Compact Charts with "fake" trend towards result
+        const updateChart = (chart, targetVal) => {
+            if (!chart) return;
+            const data = [targetVal * 0.2, targetVal * 0.5, targetVal * 0.8, targetVal * 0.9, targetVal];
+            chart.data.datasets[0].data = data;
+            chart.update();
+        };
+
+        updateChart(AppState.charts.simLives, saved);
+        updateChart(AppState.charts.simAccidents, reductionPct);
+        updateChart(AppState.charts.simRoi, roi);
+    }
+};
+
+// --- Community Manager ---
+const CommunityManager = {
+    handleSubmission: () => {
+        const loc = document.getElementById('report-loc').value;
+        const type = document.getElementById('report-type').value;
+        const desc = document.getElementById('report-desc').value;
+
+        const newReport = {
+            id: Date.now(),
+            loc,
+            type: type.charAt(0).toUpperCase() + type.slice(1),
+            desc,
+            date: 'Just now',
+            upvotes: 0,
+            status: 'Pending',
+            // Randomly offset from center for demo/simulated placement
+            lat: 19.0760 + (Math.random() - 0.5) * 0.1,
+            lng: 72.8777 + (Math.random() - 0.5) * 0.1
+        };
+
+        AppState.communityReports.unshift(newReport);
+
+        // Success Animation on Button
+        const btn = document.querySelector('#feedback-form button');
+        const originalText = btn.textContent;
+        btn.textContent = '✅ Report Submitted!';
+        btn.classList.add('success');
+
+        setTimeout(() => {
+            btn.textContent = originalText;
+            btn.classList.remove('success');
+            document.getElementById('feedback-form').reset();
+            // Reset cards
+            document.querySelectorAll('.type-card').forEach(c => c.classList.remove('active'));
+            document.querySelector('.type-card[data-type="hazard"]').classList.add('active');
+            document.getElementById('report-type').value = 'hazard';
+        }, 2000);
+
+        CommunityManager.render();
+        MapManager.renderCommunityReports();
+    },
+
+    sortByTrending: () => {
+        AppState.communityReports.sort((a, b) => b.upvotes - a.upvotes);
+        CommunityManager.render();
+    },
+
+    sortByNewest: () => {
+        // Since we unshift new reports, we can sort by id (timestamp) or just use the current order
+        AppState.communityReports.sort((a, b) => b.id - a.id);
+        CommunityManager.render();
+    },
+
+    upvote: (id) => {
+        const report = AppState.communityReports.find(r => r.id === id);
+        if (report) {
+            report.upvotes++;
+            CommunityManager.render();
+            MapManager.renderCommunityReports();
+        }
+    },
+
+    render: () => {
+        const feed = document.getElementById('community-feed');
+        if (!feed) return;
+        feed.innerHTML = AppState.communityReports.map(r => `
+            <div class="feedback-card glass-panel" data-id="${r.id}">
+                <div class="fb-header">
+                    <span class="fb-loc">${r.loc}</span>
+                    <span class="status-badge status-${r.status.toLowerCase().replace(' ', '-')}">${r.status}</span>
+                </div>
+                <div class="fb-desc">${r.desc}</div>
+                <div class="fb-footer">
+                    <div class="gap-meta">${r.type} • ${r.date}</div>
+                    <div class="fb-actions">
+                        <button class="upvote-btn" onclick="CommunityManager.upvote(${r.id})">
+                            🔼 <span>${r.upvotes}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+};
+
+// --- Gap Finder Logic ---
+const GapFinder = {
+    analyze: (data) => {
+        const list = document.getElementById('gap-list');
+        if (!list) return;
+
+        // Group by zone
+        const zones = [...new Set(data.map(d => d.zone))];
+        const gaps = zones.map(z => {
+            const stats = data.filter(d => d.zone === z);
+            const avgAccidents = stats.reduce((s, d) => s + d.accidents, 0) / stats.length;
+            const avgLanes = stats.reduce((s, d) => s + d.protectedLanes, 0) / stats.length;
+            return { name: z, accidents: avgAccidents, lanes: avgLanes };
+        }).filter(g => g.accidents > 25 && g.lanes < 5);
+
+        list.innerHTML = gaps.map(g => `
+            <div class="gap-card glass-panel">
+                <h4>${g.name} Area</h4>
+                <div class="gap-meta">High Incident Zone vs Low Protection</div>
+                <div class="gap-highlight">
+                    🔥 ${Math.floor(g.accidents)} accidents | 🚧 ${g.lanes.toFixed(1)} km lanes
+                </div>
+                <p style="margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
+                    This route lacks adequate physical separation. Urgent infrastructure improvement recommended.
+                </p>
+            </div>
+        `).join('');
+
+        if (!gaps.length) list.innerHTML = '<p class="subtitle">No critical infrastructure gaps identified in current dataset.</p>';
+    }
+};
+
+// --- AI Predictor Logic ---
+const AIPredictor = {
+    forecast: () => {
+        const traffic = parseInt(document.getElementById('ai-traffic').value);
+        const width = parseFloat(document.getElementById('ai-width').value);
+        const hasInfra = document.getElementById('ai-infra').checked;
+
+        // Fictional model logic
+        let riskScore = (traffic / 500) + (5 - width) * 10;
+        if (hasInfra) riskScore *= 0.3;
+
+        const finalScore = Math.min(100, Math.max(5, Math.floor(riskScore)));
+        const gauge = document.getElementById('ai-risk-score');
+        gauge.textContent = finalScore;
+
+        let advice = "";
+        if (finalScore > 70) advice = "⚠️ CRITICAL RISK: High traffic and narrow roads. Physical separation is mandatory to prevent fatalities.";
+        else if (finalScore > 40) advice = "🟠 ELEVATED RISK: Suggest widening lanes or implementing speed reduction measures.";
+        else advice = "🟢 OPTIMAL SAFETY: Current conditions suggest a safe environment for active mobility.";
+
+        document.getElementById('ai-advice-text').textContent = advice;
+        gauge.style.color = finalScore > 70 ? 'var(--danger)' : (finalScore > 40 ? '#fbbf24' : 'var(--success)');
+    }
+};
+
+// --- Live Ticker Logic ---
+const LiveTicker = {
+    start: () => {
+        const ticker = document.getElementById('live-ticker');
+        if (!ticker) return;
+
+        let index = 0;
+        setInterval(() => {
+            ticker.textContent = AppState.liveAlerts[index];
+            index = (index + 1) % AppState.liveAlerts.length;
+        }, 5000);
+    }
+};
+
+// --- Init ---
+document.addEventListener('DOMContentLoaded', () => {
+    ChartManager.init();
+    UIManager.init();
+    CommunityManager.render();
+    LiveTicker.start();
+
+    // Auto-load demo data for initial "Wow" factor
+    setTimeout(() => {
+        const data = generateDemoData();
+        DataManager.processData(data);
+    }, 500);
+});

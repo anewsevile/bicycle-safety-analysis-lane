@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<!-- saved from url=(0038)https://bicyclelanesafety.netlify.app/ -->
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traffic Safety Analyst | Data-Driven Insights</title>
+
+    <!-- Google Fonts: Inter & Outfit for Premium Look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com/">
+    <link rel="preconnect" href="https://fonts.gstatic.com/" crossorigin="">
+    <link href="./Traffic Safety Analyst _ Data-Driven Insights_files/css2" rel="stylesheet">
+
+    <!-- Chart.js CDN -->
+    <script src="./Traffic Safety Analyst _ Data-Driven Insights_files/chart.js.download"></script>
+
+    <!-- Leaflet Map CDN -->
+    <link rel="stylesheet" href="./Traffic Safety Analyst _ Data-Driven Insights_files/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    <script src="./Traffic Safety Analyst _ Data-Driven Insights_files/leaflet.js.download" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- Leaflet Heatmap Plugin -->
+    <script src="./Traffic Safety Analyst _ Data-Driven Insights_files/leaflet-heat.js.download"></script>
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="./Traffic Safety Analyst _ Data-Driven Insights_files/style.css">
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Sidebar / Navigation -->
+        <nav class="sidebar">
+            <div class="logo">
+                <span class="logo-icon">📊</span>
+                <span class="logo-text">SafetyAnalyst</span>
+            </div>
+
+            <ul class="nav-links">
+                <li class="active" data-tab="home">Home</li>
+                <li data-tab="dashboard">Dashboard</li>
+                <li data-tab="map-view">Map Visualization</li>
+                <li data-tab="data-view">Data</li>
+                <li data-tab="impact-calculator">Simulator</li>
+                <li data-tab="gap-finder">Gap Finder</li>
+                <li data-tab="ai-predictor">AI Predictor</li>
+                <li data-tab="community">Community</li>
+            </ul>
+            <div class="sidebar-footer">
+                <button id="export-btn" class="btn btn-secondary" fdprocessedid="02mwmg">Export Report</button>
+            </div>
+        </nav>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+
+            <!-- Home / Landing Page View -->
+            <section id="home" class="view active">
+                <div class="hero-section glass-panel">
+                    <div class="hero-content">
+                        <h1>Turn Accident Data into Safety Solutions.</h1>
+                        <p>A universal analysis tool. Simply upload your region's accident statistics to visualize
+                            trends, correlations, and projected impact.</p>
+                        <div class="hero-actions">
+                            <button class="btn btn-primary btn-large" id="explore-btn" fdprocessedid="tuq4ds">Explore the Data</button>
+                            <button class="btn btn-outline btn-large" id="learn-btn" fdprocessedid="m7ydok">Why it matters?</button>
+                        </div>
+                    </div>
+                    <div class="hero-stats">
+                        <div class="stat-item">
+                            <span class="stat-number">40%</span>
+                            <span class="stat-label">Reduction in Injuries</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-number">3x</span>
+                            <span class="stat-label">Ridership Increase</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="features-grid">
+                    <div class="feature-card glass-panel">
+                        <div class="icon">📊</div>
+                        <h3>Data Visualization</h3>
+                        <p>Interactive charts showing the undeniable link between separation and safety.</p>
+                    </div>
+                    <div class="feature-card glass-panel">
+                        <div class="icon">🛡️</div>
+                        <h3>Impact Calculator</h3>
+                        <p>Simulate how many lives could be saved by expanding the network.</p>
+                    </div>
+                    <div class="feature-card glass-panel">
+                        <div class="icon">🏙️</div>
+                        <h3>City Planning</h3>
+                        <p>Tools for advocates to present clear arguments to city councils.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Dashboard View -->
+            <section id="dashboard" class="view">
+                <!-- Header -->
+                <header class="top-bar">
+                    <div class="header-text">
+                        <h1>Traffic Accident Analysis</h1>
+                        <p class="subtitle">Upload your city's data to generate instant safety insights</p>
+                    </div>
+
+                    <div class="data-controls">
+                        <button class="btn btn-primary" id="load-demo-btn">Load Demo Data</button>
+                        <button class="btn btn-outline" id="dl-template-btn" style="font-size: 0.8rem;">Download
+                            Template</button>
+                        <label for="csv-upload" class="btn btn-outline">
+                            Upload CSV
+                            <input type="file" id="csv-upload" accept=".csv" hidden="">
+                        </label>
+                    </div>
+                </header>
+
+                <!-- KPI Cards -->
+                <div class="kpi-grid">
+                    <div class="kpi-card glass-panel" id="kpi-total-accidents">
+                        <h3>Total Accidents</h3>
+                        <p class="value">1747</p>
+                        <span class="trend neutral">Waiting for data...</span>
+                    </div>
+                    <div class="kpi-card glass-panel" id="kpi-protected-lanes">
+                        <h3>Protected Lane Coverage</h3>
+                        <p class="value">100 km</p>
+                        <span class="trend">km total</span>
+                    </div>
+                    <div class="kpi-card highlight glass-panel" id="kpi-safety-score">
+                        <h3>Safety Score</h3>
+                        <p class="value">0</p>
+                        <span class="trend">/ 100</span>
+                    </div>
+                </div>
+
+                <!-- AI Insights Section -->
+                <div class="insights-section">
+                    <h2 class="section-title">Automated Safety Analysis</h2>
+                    <div class="insights-grid">
+                        <div class="insight-card danger glass-panel">
+                            <div class="insight-header">
+                                <span class="insight-icon">⚠️</span>
+                                <h4>Critical Condition</h4>
+                            </div>
+                            <p id="insight-bad"><strong>Highway Connector</strong> has recorded the highest number of accidents (574). 
+        Data suggests a strong correlation with its low protected lane coverage of avg 0.0km. Immediate intervention required.</p>
+                        </div>
+                        <div class="insight-card success glass-panel">
+                            <div class="insight-header">
+                                <span class="insight-icon">🛡️</span>
+                                <h4>Safety Champion</h4>
+                            </div>
+                            <p id="insight-good"><strong>Downtown District</strong> is performing exceptionally well with only 37 accidents. 
+        This success is attributed to its robust infrastructure. It serves as a model for other districts.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts Area -->
+                <div class="charts-grid">
+                    <div class="chart-container large glass-panel">
+                        <h3>Accident Correlation: Protected vs. Shared Lanes</h3>
+                        <canvas id="correlationChart" height="0" style="display: block; box-sizing: border-box; height: 0px; width: 0px;" width="0"></canvas>
+                    </div>
+                    <div class="chart-container glass-panel">
+                        <h3>Accident Distribution by Infrastructure</h3>
+                        <canvas id="distributionChart" height="0" style="display: block; box-sizing: border-box; height: 0px; width: 0px;" width="0"></canvas>
+                    </div>
+                    <div class="chart-container glass-panel">
+                        <h3>Trend Over Time</h3>
+                        <canvas id="trendChart" height="0" style="display: block; box-sizing: border-box; height: 0px; width: 0px;" width="0"></canvas>
+                    </div>
+                </div>
+
+                <!-- Live Alerts Ticket -->
+                <div class="live-ticker-container glass-panel">
+                    <div class="ticker-label">LIVE ALERTS</div>
+                    <div class="ticker-content" id="live-ticker">High traffic detected near Downtown District - Use caution.</div>
+                </div>
+            </section>
+
+            <!-- Map View (New) -->
+            <section id="map-view" class="view">
+                <header class="top-bar">
+                    <div class="header-text">
+                        <h1>Geospatial Analysis</h1>
+                        <p class="subtitle">Visualize accident hotspots and infrastructure gaps.</p>
+                    </div>
+                    <div class="map-controls">
+                        <button class="btn btn-outline btn-small" id="toggle-heatmap">Show Heatmap</button>
+                    </div>
+                </header>
+                <div id="map-container" class="glass-panel leaflet-container leaflet-touch leaflet-retina leaflet-fade-anim leaflet-grab leaflet-touch-drag leaflet-touch-zoom" tabindex="0" style="position: relative;"><div class="leaflet-pane leaflet-map-pane" style="transform: translate3d(0px, 0px, 0px);"><div class="leaflet-pane leaflet-tile-pane"><div class="leaflet-layer " style="z-index: 1; opacity: 1;"><div class="leaflet-tile-container leaflet-zoom-animated" style="z-index: 19; transform: translate3d(0px, 0px, 0px) scale(1);"><img alt="" src="./Traffic Safety Analyst _ Data-Driven Insights_files/0@2x.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-180px, -114px, 0px); opacity: 1;"></div></div></div><div class="leaflet-pane leaflet-overlay-pane"><canvas class="leaflet-zoom-animated" width="0" height="0" style="transform: translate3d(-0.170063px, 0.162758px, 0px) scale(1); width: 0px; height: 0px;"></canvas></div><div class="leaflet-pane leaflet-shadow-pane"></div><div class="leaflet-pane leaflet-marker-pane"><div class="leaflet-marker-icon community-marker leaflet-zoom-animated leaflet-interactive" tabindex="0" role="button" style="margin-left: -12px; margin-top: -12px; width: 24px; height: 24px; transform: translate3d(0px, 0px, 0px); z-index: 0;"><div class="marker-blob" style="background: #f87171">!</div></div><div class="leaflet-marker-icon community-marker leaflet-zoom-animated leaflet-interactive" tabindex="0" role="button" style="margin-left: -12px; margin-top: -12px; width: 24px; height: 24px; transform: translate3d(0px, 0px, 0px); z-index: 0;"><div class="marker-blob" style="background: #38bdf8">!</div></div></div><div class="leaflet-pane leaflet-tooltip-pane"></div><div class="leaflet-pane leaflet-popup-pane"></div><div class="leaflet-proxy leaflet-zoom-animated" style="transform: translate3d(179.83px, 114.163px, 0px) scale(0.5);"></div></div><div class="leaflet-control-container"><div class="leaflet-top leaflet-left"></div><div class="leaflet-top leaflet-right"></div><div class="leaflet-bottom leaflet-left"></div><div class="leaflet-bottom leaflet-right"><div class="leaflet-control-zoom leaflet-bar leaflet-control"><a class="leaflet-control-zoom-in" href="https://bicyclelanesafety.netlify.app/#" title="Zoom in" role="button" aria-label="Zoom in" aria-disabled="false"><span aria-hidden="true">+</span></a><a class="leaflet-control-zoom-out leaflet-disabled" href="https://bicyclelanesafety.netlify.app/#" title="Zoom out" role="button" aria-label="Zoom out" aria-disabled="true"><span aria-hidden="true">−</span></a></div><div class="leaflet-control-attribution leaflet-control"><a href="https://leafletjs.com/" title="A JavaScript library for interactive maps"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="12" height="8" viewBox="0 0 12 8" class="leaflet-attribution-flag"><path fill="#4C7BE1" d="M0 0h12v4H0z"></path><path fill="#FFD500" d="M0 4h12v3H0z"></path><path fill="#E0BC00" d="M0 7h12v1H0z"></path></svg> Leaflet</a> <span aria-hidden="true">|</span> © CARTO</div></div></div></div>
+            </section>
+
+            <!-- Gap Finder View -->
+            <section id="gap-finder" class="view">
+                <header class="top-bar">
+                    <div class="header-text">
+                        <h1>Infrastructure Gap Finder</h1>
+                        <p class="subtitle">Identifying high-risk areas with insufficient protection.</p>
+                    </div>
+                </header>
+                <div class="gap-grid" id="gap-list">
+            <div class="gap-card glass-panel">
+                <h4>Industrial Zone Area</h4>
+                <div class="gap-meta">High Incident Zone vs Low Protection</div>
+                <div class="gap-highlight">
+                    🔥 87 accidents | 🚧 0.8 km lanes
+                </div>
+                <p style="margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
+                    This route lacks adequate physical separation. Urgent infrastructure improvement recommended.
+                </p>
+            </div>
+        
+            <div class="gap-card glass-panel">
+                <h4>Highway Connector Area</h4>
+                <div class="gap-meta">High Incident Zone vs Low Protection</div>
+                <div class="gap-highlight">
+                    🔥 114 accidents | 🚧 0.0 km lanes
+                </div>
+                <p style="margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
+                    This route lacks adequate physical separation. Urgent infrastructure improvement recommended.
+                </p>
+            </div>
+        
+            <div class="gap-card glass-panel">
+                <h4>Old Town Area</h4>
+                <div class="gap-meta">High Incident Zone vs Low Protection</div>
+                <div class="gap-highlight">
+                    🔥 103 accidents | 🚧 0.0 km lanes
+                </div>
+                <p style="margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
+                    This route lacks adequate physical separation. Urgent infrastructure improvement recommended.
+                </p>
+            </div>
+        </div>
+            </section>
+
+            <!-- Data View -->
+            <section id="data-view" class="view">
+                <header class="top-bar">
+                    <div class="header-text">
+                        <h1>Raw Data Inspector</h1>
+                        <p class="subtitle">View and verify the uploaded dataset records.</p>
+                    </div>
+                    <div class="search-controls">
+                        <input type="text" id="data-search" class="input-field" placeholder="Search by zone...">
+                    </div>
+                </header>
+
+                <div class="data-table-container glass-panel">
+                    <table id="raw-data-table">
+                        <thead>
+                            <tr>
+                                <th>Location / Zone</th>
+                                <th style="text-align:center">Lane Type</th>
+                                <th style="text-align:center">Severity Index</th>
+                                <th style="text-align:center">Total Accidents</th>
+                            </tr>
+                        </thead>
+                        <tbody><tr>
+                <td>Downtown District</td>
+                <td style="text-align:center">Protected</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--accent-primary)">Minor</span></td>
+                <td style="text-align:center">16</td>
+            </tr><tr>
+                <td>Downtown District</td>
+                <td style="text-align:center">Protected</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--accent-primary)">Minor</span></td>
+                <td style="text-align:center">6</td>
+            </tr><tr>
+                <td>Downtown District</td>
+                <td style="text-align:center">Protected</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--accent-primary)">Minor</span></td>
+                <td style="text-align:center">5</td>
+            </tr><tr>
+                <td>Downtown District</td>
+                <td style="text-align:center">Protected</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--accent-primary)">Minor</span></td>
+                <td style="text-align:center">5</td>
+            </tr><tr>
+                <td>Downtown District</td>
+                <td style="text-align:center">Protected</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--accent-primary)">Minor</span></td>
+                <td style="text-align:center">5</td>
+            </tr><tr>
+                <td>North Suburbs</td>
+                <td style="text-align:center">Shared</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">41</td>
+            </tr><tr>
+                <td>North Suburbs</td>
+                <td style="text-align:center">Shared</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--accent-primary)">Major</span></td>
+                <td style="text-align:center">39</td>
+            </tr><tr>
+                <td>North Suburbs</td>
+                <td style="text-align:center">Shared</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--accent-primary)">Major</span></td>
+                <td style="text-align:center">39</td>
+            </tr><tr>
+                <td>North Suburbs</td>
+                <td style="text-align:center">Shared</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--accent-primary)">Major</span></td>
+                <td style="text-align:center">35</td>
+            </tr><tr>
+                <td>North Suburbs</td>
+                <td style="text-align:center">Shared</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--accent-primary)">Major</span></td>
+                <td style="text-align:center">30</td>
+            </tr><tr>
+                <td>Industrial Zone</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">89</td>
+            </tr><tr>
+                <td>Industrial Zone</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">88</td>
+            </tr><tr>
+                <td>Industrial Zone</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">92</td>
+            </tr><tr>
+                <td>Industrial Zone</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">81</td>
+            </tr><tr>
+                <td>Industrial Zone</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">87</td>
+            </tr><tr>
+                <td>Highway Connector</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">112</td>
+            </tr><tr>
+                <td>Highway Connector</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">117</td>
+            </tr><tr>
+                <td>Highway Connector</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">117</td>
+            </tr><tr>
+                <td>Highway Connector</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">111</td>
+            </tr><tr>
+                <td>Highway Connector</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">117</td>
+            </tr><tr>
+                <td>Old Town</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">107</td>
+            </tr><tr>
+                <td>Old Town</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">100</td>
+            </tr><tr>
+                <td>Old Town</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">106</td>
+            </tr><tr>
+                <td>Old Town</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">101</td>
+            </tr><tr>
+                <td>Old Town</td>
+                <td style="text-align:center">None</td>
+                <td style="text-align:center"><span class="fb-tag" style="background:var(--danger)">Critical</span></td>
+                <td style="text-align:center">101</td>
+            </tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Impact Simulator View -->
+            <section id="impact-calculator" class="view">
+                <div class="simulation-container glass-panel">
+                    <div class="simulation-container">
+                        <div class="simulator-controls glass-panel">
+                            <h3>Interactive Impact Projection</h3>
+                            <p class="subtitle">Simulate the safety impact of new protected infrastructure</p>
+
+                            <div class="control-group">
+                                <label>New Protected Lanes (km): <span id="sim-lanes-val">5.0</span></label>
+                                <input type="range" id="sim-lanes" min="0" max="50" step="0.5" value="5">
+                            </div>
+
+                            <div class="control-group" style="margin-top: 2rem;">
+                                <label>Budget Allocation ($M): <span id="sim-budget-val">2.5</span></label>
+                                <input type="range" id="sim-budget" min="0" max="20" step="0.1" value="2.5">
+                            </div>
+                        </div>
+
+                        <div class="projection-results">
+                            <div class="projection-card good glass-panel">
+                                <div class="card-chart">
+                                    <canvas id="chart-lives-saved" height="0" style="display: block; box-sizing: border-box; height: 0px; width: 0px;" width="0"></canvas>
+                                </div>
+                                <div class="value" id="lives-saved">22</div>
+                                <div class="label">Potential Lives Saved / Yr</div>
+                            </div>
+                            <div class="projection-card good glass-panel">
+                                <div class="card-chart">
+                                    <canvas id="chart-accidents-red" height="0" style="display: block; box-sizing: border-box; height: 0px; width: 0px;" width="0"></canvas>
+                                </div>
+                                <div class="value" id="reduction-pct">13%</div>
+                                <div class="label">Accident Reduction</div>
+                            </div>
+                            <div class="projection-card glass-panel">
+                                <div class="card-chart">
+                                    <canvas id="chart-roi" height="0" style="display: block; box-sizing: border-box; height: 0px; width: 0px;" width="0"></canvas>
+                                </div>
+                                <div class="value" id="sim-roi">4.2x</div>
+                                <div class="label">Safety ROI Multiplier</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="chart-container full-width">
+                        <h3>Projected Safety Improvement</h3>
+                        <canvas id="projectionChart" height="0" style="display: block; box-sizing: border-box; height: 0px; width: 0px;" width="0"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- AI Predictor View -->
+            <section id="ai-predictor" class="view">
+                <div class="ai-container glass-panel">
+                    <div class="ai-header">
+                        <h2>Safety Risk AI Model 🤖</h2>
+                        <p>Predicting accident risk based on road infrastructure and traffic volume.</p>
+                    </div>
+
+                    <div class="ai-controls">
+                        <div class="control-group">
+                            <label>Base Traffic Volume</label>
+                            <input type="range" id="ai-traffic" min="1000" max="50000" value="25000">
+                            <span id="ai-traffic-val">25,000 / day</span>
+                        </div>
+                        <div class="control-group">
+                            <label>Lane Width (m)</label>
+                            <input type="range" id="ai-width" min="2" max="6" step="0.5" value="3.5">
+                            <span id="ai-width-val">3.5 m</span>
+                        </div>
+                        <div class="control-group">
+                            <label>Protected Infrastructure?</label>
+                            <input type="checkbox" id="ai-infra" checked="">
+                        </div>
+                        <button class="btn btn-primary" id="run-prediction">Generate Forecast</button>
+                    </div>
+
+                    <div class="ai-result-panel glass-panel">
+                        <div class="risk-gauge">
+                            <div class="gauge-value" id="ai-risk-score">--</div>
+                            <div class="gauge-label">Projected Risk Index</div>
+                        </div>
+                        <div class="ai-advice" id="ai-advice-text">
+                            Awaiting input parameters to run simulation...
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Community Module View -->
+            <section id="community" class="view">
+                <div class="community-grid">
+                    <div class="report-form glass-panel">
+                        <h3>Report a Hazard</h3>
+                        <p class="subtitle">Help us improve bicycle safety</p>
+                        <form id="feedback-form">
+                            <div class="form-group">
+                                <label>Location / Intersection</label>
+                                <input type="text" id="report-loc" placeholder="e.g. 5th &amp; Broadway" required="">
+                            </div>
+
+                            <div class="form-group">
+                                <label>What's the issue?</label>
+                                <div class="type-selector-grid">
+                                    <div class="type-card active" data-type="hazard">
+                                        <div class="type-icon">⚠️</div>
+                                        <span>Hazard</span>
+                                    </div>
+                                    <div class="type-card" data-type="gap">
+                                        <div class="type-icon">🚧</div>
+                                        <span>Gap</span>
+                                    </div>
+                                    <div class="type-card" data-type="near-miss">
+                                        <div class="type-icon">🚲</div>
+                                        <span>Near-Miss</span>
+                                    </div>
+                                    <div class="type-card" data-type="missing">
+                                        <div class="type-icon">🗺️</div>
+                                        <span>Missing</span>
+                                    </div>
+                                </div>
+                                <input type="hidden" id="report-type" value="hazard">
+                            </div>
+
+                            <div class="form-group">
+                                <label>Description</label>
+                                <textarea id="report-desc" rows="3" placeholder="Describe the safety concern..." required=""></textarea>
+                            </div>
+                            <button type="submit" class="cta-button primary full-width">Submit Report</button>
+                        </form>
+                    </div>
+                    <div class="community-main">
+                        <div class="section-header">
+                            <div>
+                                <h3>Community Reports</h3>
+                                <p class="subtitle">Live feedback from cyclicsts</p>
+                            </div>
+                            <div class="header-actions">
+                                <button class="btn-small secondary">Trending First</button>
+                            </div>
+                        </div>
+                        <div id="community-feed" class="feedback-feed">
+            <div class="feedback-card glass-panel" data-id="1">
+                <div class="fb-header">
+                    <span class="fb-loc">Main &amp; 4th St</span>
+                    <span class="status-badge status-pending">Pending</span>
+                </div>
+                <div class="fb-desc">Large pothole in bike lane</div>
+                <div class="fb-footer">
+                    <div class="gap-meta">Hazard • 2h ago</div>
+                    <div class="fb-actions">
+                        <button class="upvote-btn" onclick="CommunityManager.upvote(1)">
+                            🔼 <span>12</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        
+            <div class="feedback-card glass-panel" data-id="2">
+                <div class="fb-header">
+                    <span class="fb-loc">West Bridge</span>
+                    <span class="status-badge status-under-review">Under Review</span>
+                </div>
+                <div class="fb-desc">Missing physical separation on high-speed segment</div>
+                <div class="fb-footer">
+                    <div class="gap-meta">Gap • 5h ago</div>
+                    <div class="fb-actions">
+                        <button class="upvote-btn" onclick="CommunityManager.upvote(2)">
+                            🔼 <span>25</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <script src="./Traffic Safety Analyst _ Data-Driven Insights_files/script.js.download"></script>
+
+
+<span id="PING_IFRAME_FORM_DETECTION" style="display: none;"></span></body></html>
